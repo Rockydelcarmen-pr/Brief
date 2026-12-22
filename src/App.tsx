@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Page, Project } from "./brief";
-import { deletePageFile, loadBrief, save, type Loaded } from "./files";
+import { deletePageFile, loadBrief, save, type Loaded, type Root } from "./files";
 import Home from "./components/Home";
 import Sidebar from "./components/Sidebar";
 import PageEditor from "./components/PageEditor";
@@ -15,7 +15,7 @@ type SaveState = "saved" | "saving" | "unsaved" | "conflict" | "error";
 const SAVE_DELAY = 700;
 
 export default function App() {
-  const [root, setRoot] = useState<FileSystemDirectoryHandle | null>(null);
+  const [root, setRoot] = useState<Root | null>(null);
   const [data, setData] = useState<Loaded | null>(null);
   const [selected, setSelected] = useState<string | "styles" | null>(null);
   const [dirty, setDirty] = useState<Set<Key>>(new Set());
@@ -28,7 +28,7 @@ export default function App() {
   const dataRef = useRef(data);
   dataRef.current = data;
 
-  const open = useCallback(async (folder: FileSystemDirectoryHandle) => {
+  const open = useCallback(async (folder: Root) => {
     try {
       const loaded = await loadBrief(folder);
       setRoot(folder);

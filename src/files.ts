@@ -1,58 +1,71 @@
-// Reading and writing the brief/ folder inside a project, with the browser's File System Access API
-// (Edge and Chrome). No server: the browser asks once for permission to the folder you pick.
+// Reading and writing the brief/ folder inside a project. The desktop shell does the actual disk work
+// (src-tauri/src/brief_files.rs): crash-safe writes, and only inside a brief/ folder you've picked.
 //
-// Two things to know:
-// - Writes are safe: createWritable() writes to a hidden temporary file and swaps it in on close(),
-//   so a crash mid-save never leaves half a file.
-// - Claude edits these same files (it marks sections "built"). Before every write we check the file's
-//   last-modified time; if it changed since we read it, we refuse and report a conflict instead of
-//   silently overwriting Claude's changes.
+// Claude edits these same files (it marks sections "built"). Every write says what it expects on disk:
+// the last-modified time we read, or "must not exist yet" for a new page. If the file changed, the
+// shell refuses and we report a conflict instead of silently overwriting Claude's changes.
 
+import { invoke } from "@tauri-apps/api/core";
+import { basename, join } from "@tauri-apps/api/path";
+import { open } from "@tauri-apps/plugin-dialog";
 import { parsePage, parseProject, toJson, type Page, type Project } from "./brief";
 
-declare global {
-  interface Window {
-    showDirectoryPicker(options?: { mode?: "read" | "readwrite"; id?: string }): Promise<FileSystemDirectoryHandle>;
+/** A project folder you picked, e.g. C:\Users\…\Github\Blog. */
+export interface Root {
+  path: string;
+  name: string;
+}
+
+/** True inside the desktop app; false in a plain browser (`npm run dev` opened in Edge). */
+export const isDesktop = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+type FileErrorKind = "notAllowed" | "notFound" | "conflict" | "io";
+export class FileError extends Error {
+  constructor(public kind: FileErrorKind, message: string) {
+    super(message);
   }
-  interface FileSystemHandle {
-    queryPermission(d: { mode: "readwrite" }): Promise<PermissionState>;
-    requestPermission(d: { mode: "readwrite" }): Promise<PermissionState>;
+}
+
+async function call<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(cmd, args);
+  } catch (e) {
+    const err = e as { kind?: FileErrorKind; message?: string };
+    if (err && err.kind) throw new FileError(err.kind, err.message ?? err.kind);
+    throw new FileError("io", String(e));
   }
 }
 
-export const supported = () => typeof window !== "undefined" && "showDirectoryPicker" in window;
+// ---------- picking and remembering folders ----------
 
-// ---------- remembering folders between visits (IndexedDB can store folder handles) ----------
+const RECENT_KEY = "brief-recent-folders";
 
-const DB = "brief-editor";
-const STORE = "folders";
-
-function db(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+export function recentFolders(): Root[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(list) ? list.filter((r) => r && typeof r.path === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
-async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const d = await db();
-  return new Promise((resolve, reject) => {
-    const req = run(d.transaction(STORE, mode).objectStore(STORE));
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+export function rememberFolder(root: Root) {
+  const list = [root, ...recentFolders().filter((r) => r.path !== root.path)].slice(0, 8);
+  localStorage.setItem(RECENT_KEY, JSON.stringify(list));
 }
 
-export const rememberFolder = (h: FileSystemDirectoryHandle) => tx("readwrite", (s) => s.put(h, h.name));
-export const forgetFolder = (name: string) => tx("readwrite", (s) => s.delete(name));
-export const recentFolders = () => tx<FileSystemDirectoryHandle[]>("readonly", (s) => s.getAll());
+export function forgetFolder(path: string) {
+  localStorage.setItem(RECENT_KEY, JSON.stringify(recentFolders().filter((r) => r.path !== path)));
+}
 
-/** Must run from a click: browsers only show the permission prompt in response to the user. */
-export async function ensurePermission(h: FileSystemDirectoryHandle): Promise<boolean> {
-  if ((await h.queryPermission({ mode: "readwrite" })) === "granted") return true;
-  return (await h.requestPermission({ mode: "readwrite" })) === "granted";
+/**
+ * The folder picker. `recursive: true` is what gives Brief access to the folder's brief/ inside it;
+ * the shell remembers that access across restarts (persisted-scope).
+ */
+export async function pickFolder(defaultPath?: string): Promise<Root | null> {
+  const path = await open({ directory: true, recursive: true, defaultPath, title: "Pick the project's folder (e.g. Github\\Blog)" });
+  if (typeof path !== "string") return null;
+  return { path, name: await basename(path) };
 }
 
 // ---------- the brief folder ----------
@@ -65,45 +78,41 @@ export interface Loaded {
   problems: string[];
 }
 
-async function briefDir(root: FileSystemDirectoryHandle, create = false) {
-  return root.getDirectoryHandle("brief", { create });
-}
+const briefPath = (root: Root, ...parts: string[]) => join(root.path, "brief", ...parts);
 
-export async function hasBrief(root: FileSystemDirectoryHandle): Promise<boolean> {
+function parseJson(text: string, name: string): unknown {
   try {
-    await (await briefDir(root)).getFileHandle("project.json");
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function readJson(dir: FileSystemDirectoryHandle, name: string) {
-  const file = await (await dir.getFileHandle(name)).getFile();
-  try {
-    return { data: JSON.parse(await file.text()) as unknown, stamp: file.lastModified };
+    return JSON.parse(text);
   } catch {
     throw new Error(`${name} isn't valid JSON (was it edited by hand?). Fix or restore it from git.`);
   }
 }
 
-export async function loadBrief(root: FileSystemDirectoryHandle): Promise<Loaded> {
-  const dir = await briefDir(root);
-  const p = await readJson(dir, "project.json");
-  const project = parseProject(p.data);
-  const pagesDir = await dir.getDirectoryHandle("pages", { create: true });
+export async function hasBrief(root: Root): Promise<boolean> {
+  try {
+    await call("brief_read", { path: await briefPath(root, "project.json") });
+    return true;
+  } catch (e) {
+    if (e instanceof FileError && e.kind === "notFound") return false;
+    throw e;
+  }
+}
+
+export async function loadBrief(root: Root): Promise<Loaded> {
+  const p = await call<{ contents: string; mtime: number }>("brief_read", { path: await briefPath(root, "project.json") });
+  const project = parseProject(parseJson(p.contents, "project.json"));
+  const names = await call<string[]>("brief_list", { dir: await briefPath(root, "pages") });
   const pages: Record<string, Page> = {};
   const stamps: Record<string, number> = {};
   const problems: string[] = [];
-  for await (const [name, handle] of pagesDir.entries()) {
-    if (handle.kind !== "file" || !name.endsWith(".json")) continue;
+  for (const name of names) {
     try {
-      const { data, stamp } = await readJson(pagesDir, name);
-      const { page, problems: pr } = parsePage(data, name);
+      const f = await call<{ contents: string; mtime: number }>("brief_read", { path: await briefPath(root, "pages", name) });
+      const { page, problems: pr } = parsePage(parseJson(f.contents, name), name);
       // The file name is the source of truth for the slug, so renames by hand don't create duplicates.
-      page.slug = name.replace(/\.json$/, "");
+      page.slug = name.replace(/\.json$/i, "");
       pages[page.slug] = page;
-      stamps[page.slug] = stamp;
+      stamps[page.slug] = f.mtime;
       problems.push(...pr);
     } catch (e) {
       problems.push(e instanceof Error ? e.message : String(e));
@@ -113,52 +122,41 @@ export async function loadBrief(root: FileSystemDirectoryHandle): Promise<Loaded
   const order = project.pageOrder.filter((s) => pages[s]);
   for (const s of Object.keys(pages).sort()) if (!order.includes(s)) order.push(s);
   project.pageOrder = order;
-  return { project, projectStamp: p.stamp, pages, stamps, problems };
+  return { project, projectStamp: p.mtime, pages, stamps, problems };
 }
 
-export async function createBrief(root: FileSystemDirectoryHandle, name: string): Promise<void> {
-  const dir = await briefDir(root, true);
-  await dir.getDirectoryHandle("pages", { create: true });
+export async function createBrief(root: Root, name: string): Promise<void> {
   const project: Project = { version: 1, name, site: "", textSyncedFrom: "", styles: [], pageOrder: [] };
-  await writeFile(dir, "project.json", toJson(project));
-}
-
-async function writeFile(dir: FileSystemDirectoryHandle, name: string, text: string): Promise<number> {
-  const handle = await dir.getFileHandle(name, { create: true });
-  const w = await handle.createWritable();
-  await w.write(text);
-  await w.close();
-  return (await handle.getFile()).lastModified;
-}
-
-async function stampOf(dir: FileSystemDirectoryHandle, name: string): Promise<number | null> {
-  try {
-    return (await (await dir.getFileHandle(name)).getFile()).lastModified;
-  } catch {
-    return null; // file doesn't exist (yet)
-  }
+  await call("brief_write", { path: await briefPath(root, "project.json"), contents: toJson(project), expectedMtime: null, mustBeNew: true });
 }
 
 export type SaveResult = { ok: true; stamp: number } | { ok: false; conflict: string };
 
 /**
- * Write a page or the project file. `expected` is the stamp we read it at (null for a new file).
- * If the file on disk has a different stamp, someone else changed it: don't write.
+ * Write a page or the project file. `expected` is the stamp we read it at, null for a file that must
+ * not exist yet (a new page), or "overwrite" to write regardless.
  */
 export async function save(
-  root: FileSystemDirectoryHandle,
+  root: Root,
   what: { kind: "project"; value: Project } | { kind: "page"; value: Page },
   expected: number | null | "overwrite",
 ): Promise<SaveResult> {
-  const brief = await briefDir(root);
-  const dir = what.kind === "project" ? brief : await brief.getDirectoryHandle("pages", { create: true });
   const name = what.kind === "project" ? "project.json" : `${what.value.slug}.json`;
-  const onDisk = await stampOf(dir, name);
-  if (expected !== "overwrite" && onDisk !== expected) return { ok: false, conflict: name };
-  return { ok: true, stamp: await writeFile(dir, name, toJson(what.value)) };
+  const path = what.kind === "project" ? await briefPath(root, name) : await briefPath(root, "pages", name);
+  try {
+    const stamp = await call<number>("brief_write", {
+      path,
+      contents: toJson(what.value),
+      expectedMtime: typeof expected === "number" ? expected : null,
+      mustBeNew: expected === null,
+    });
+    return { ok: true, stamp };
+  } catch (e) {
+    if (e instanceof FileError && e.kind === "conflict") return { ok: false, conflict: name };
+    throw e;
+  }
 }
 
-export async function deletePageFile(root: FileSystemDirectoryHandle, slug: string): Promise<void> {
-  const pages = await (await briefDir(root)).getDirectoryHandle("pages");
-  await pages.removeEntry(`${slug}.json`);
+export async function deletePageFile(root: Root, slug: string): Promise<void> {
+  await call("brief_remove", { path: await briefPath(root, "pages", `${slug}.json`) });
 }

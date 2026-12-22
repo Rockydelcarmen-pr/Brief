@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Brief's icon: a cream folder with a tab, on the blog's maroon. Shapes only, no text. -->
+  <rect width="512" height="512" rx="112" fill="#7a1c30"/>
+  <path d="M104 150 q0-20 20-20 h96 q14 0 22 12 l14 20 h132 q20 0 20 20 v190 q0 20-20 20 H124 q-20 0-20-20 z" fill="#f5efe3"/>
+  <rect x="150" y="232" width="212" height="22" rx="11" fill="#9e7a20"/>
+  <rect x="150" y="280" width="168" height="22" rx="11" fill="#c9b9a0"/>
+  <rect x="150" y="328" width="190" height="22" rx="11" fill="#c9b9a0"/>
+</svg>

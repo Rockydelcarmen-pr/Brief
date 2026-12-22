@@ -1,47 +1,52 @@
 // First screen: pick a project folder (the Blog, PROMESA-Visualizer…) or reopen a recent one.
 // If the folder has no brief yet, offer to start one.
 
-import { useEffect, useState } from "react";
-import { createBrief, ensurePermission, forgetFolder, hasBrief, recentFolders, rememberFolder, supported } from "../files";
+import { useState } from "react";
+import { createBrief, FileError, forgetFolder, hasBrief, isDesktop, pickFolder, recentFolders, rememberFolder, type Root } from "../files";
 
-export default function Home({ onOpen, error }: { onOpen: (h: FileSystemDirectoryHandle) => void; error: string | null }) {
-  const [recent, setRecent] = useState<FileSystemDirectoryHandle[]>([]);
-  const [pending, setPending] = useState<FileSystemDirectoryHandle | null>(null); // folder with no brief yet
+export default function Home({ onOpen, error }: { onOpen: (r: Root) => void; error: string | null }) {
+  const [recent, setRecent] = useState<Root[]>(recentFolders);
+  const [pending, setPending] = useState<Root | null>(null); // folder with no brief yet
   const [name, setName] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    recentFolders().then(setRecent).catch(() => setRecent([]));
-  }, []);
-
-  async function choose(h: FileSystemDirectoryHandle) {
+  async function choose(root: Root) {
     setMsg(null);
-    if (!(await ensurePermission(h))) {
-      setMsg("The browser didn't get permission to edit that folder.");
-      return;
-    }
-    await rememberFolder(h);
-    if (await hasBrief(h)) onOpen(h);
-    else {
-      setPending(h);
-      setName(h.name);
+    try {
+      const exists = await hasBrief(root);
+      rememberFolder(root);
+      setRecent(recentFolders());
+      if (exists) onOpen(root);
+      else {
+        setPending(root);
+        setName(root.name);
+      }
+    } catch (e) {
+      if (e instanceof FileError && e.kind === "notAllowed") {
+        // Access to a recent folder wasn't remembered: ask for it again, starting in that folder.
+        const again = await pickFolder(root.path);
+        if (again) await choose(again);
+        return;
+      }
+      setMsg(e instanceof Error ? e.message : String(e));
     }
   }
 
   async function pick() {
     try {
-      await choose(await window.showDirectoryPicker({ mode: "readwrite", id: "brief-project" }));
+      const root = await pickFolder();
+      if (root) await choose(root);
     } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return; // closed the picker
       setMsg(e instanceof Error ? e.message : String(e));
     }
   }
 
-  if (!supported())
+  if (!isDesktop())
     return (
       <div className="home">
         <h1>Brief</h1>
-        <p>This browser can't edit folders on your computer. Open it in Microsoft Edge or Chrome.</p>
+        <p>This is the Brief desktop app's interface running in a browser, where it can't reach your files.</p>
+        <p>Open the installed Brief app, or run <code>npm run tauri dev</code> in the Brief folder.</p>
       </div>
     );
 
@@ -58,12 +63,16 @@ export default function Home({ onOpen, error }: { onOpen: (h: FileSystemDirector
           className="home__card"
           onSubmit={async (e) => {
             e.preventDefault();
-            await createBrief(pending, name.trim() || pending.name);
-            onOpen(pending);
+            try {
+              await createBrief(pending, name.trim() || pending.name);
+              onOpen(pending);
+            } catch (err) {
+              setMsg(err instanceof Error ? err.message : String(err));
+            }
           }}
         >
           <p>
-            <strong>{pending.name}</strong> doesn't have a brief yet. Start one? This creates <code>{pending.name}/brief/</code>.
+            <strong>{pending.name}</strong> doesn't have a brief yet. Start one? This creates <code>{pending.name}\brief\</code>.
           </p>
           <label className="field">
             <span>Project name</span>
@@ -81,15 +90,17 @@ export default function Home({ onOpen, error }: { onOpen: (h: FileSystemDirector
       {recent.length > 0 && !pending && (
         <div className="home__recent">
           <h2>Recent</h2>
-          {recent.map((h) => (
-            <div key={h.name} className="recent">
-              <button className="recent__open" onClick={() => choose(h)}>{h.name}</button>
+          {recent.map((r) => (
+            <div key={r.path} className="recent">
+              <button className="recent__open" onClick={() => choose(r)} title={r.path}>
+                {r.name} <span className="muted recent__path">{r.path}</span>
+              </button>
               <button
                 className="ghost"
                 title="Remove from this list (the folder isn't touched)"
-                onClick={async () => {
-                  await forgetFolder(h.name);
-                  setRecent((r) => r.filter((x) => x.name !== h.name));
+                onClick={() => {
+                  forgetFolder(r.path);
+                  setRecent(recentFolders());
                 }}
               >
                 ×

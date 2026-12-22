@@ -8,15 +8,19 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "sync": "node --no-warnings scripts/sync-text.mjs"
+    "sync": "node --no-warnings scripts/sync-text.mjs",
+    "tauri": "tauri"
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.2.8",
     "@fontsource/playfair-display": "^5.2.8",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^24.19.5",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",

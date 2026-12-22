@@ -6,5 +6,6 @@ Same format and statuses as Folio's (`Folio/docs/decisions/README.md`): **Propos
 
 | # | Decision | Status |
 |---|---|---|
-| [0001](0001-brief-editor.md) | A local brief editor whose files live in each site's repo | Accepted (text rule replaced by 0002) |
+| [0001](0001-brief-editor.md) | A local brief editor whose files live in each site's repo | Accepted (text rule replaced by 0002; where it runs replaced by 0003) |
 | [0002](0002-cards-hold-the-site-text.md) | Cards hold a copy of the site's text, kept in step by a script | Accepted |
+| [0003](0003-desktop-app.md) | Brief is a desktop app (Tauri), like Folio | Accepted |

@@ -1,6 +1,6 @@
 # 0001. A local brief editor whose files live in each site's repo
 
-Status: Accepted (2026-12-21). The "never duplicates the site's text" rule is superseded by 0002.
+Status: Accepted (2026-12-21). The "never duplicates the site's text" rule is superseded by 0002; "where it runs" is superseded by 0003.
 Area: the whole app, and the `brief/` folder in each site (Blog, PROMESA-Visualizer, later the electoral map)
 
 ## The problem
@@ -23,7 +23,7 @@ A small local web app with pages, section cards (name, style, what it does, text
 notes, status) and a layout sketch. Good: fits exactly; one app for every site. Bad: we maintain it.
 
 Sub-choices:
-- **Where it runs:** local Vite + React web app in Edge, using the browser's File System Access API to
+- *(Superseded by 0003: Brief is now a Tauri desktop app.)* **Where it runs:** local Vite + React web app in Edge, using the browser's File System Access API to
   read and write a folder you pick. *Not* Tauri (installer and build step per change, not needed yet) and
   *not* inside Folio (a writing app; mixing in a site planner makes both harder to maintain).
 - **Where the data lives:** in each site's repo, `brief/project.json` + `brief/pages/<slug>.json`. So the

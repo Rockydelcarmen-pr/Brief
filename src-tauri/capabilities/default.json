@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The main window may pick folders. It gets no direct file access: reading and writing go through Brief's own commands (src/lib.rs), which only touch brief/ folders.",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:default", "dialog:allow-open"]
+}
