@@ -1,6 +1,6 @@
 # 0002. Cards hold a copy of the site's text, kept in step by a script
 
-Status: Accepted (2026-12-22)
+Status: Accepted (2026-12-22). The one-line-per-key text format is superseded by 0004 (rows).
 Area: section cards' `content`, `scripts/sync-text.mjs`. Replaces the "the brief never duplicates the site's
 text" rule in 0001; the rest of 0001 stands.
 

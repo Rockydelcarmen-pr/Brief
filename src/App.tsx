@@ -9,6 +9,7 @@ import Sidebar from "./components/Sidebar";
 import PageEditor from "./components/PageEditor";
 import StylesEditor from "./components/StylesEditor";
 import Wireframe from "./components/Wireframe";
+import Preview from "./components/Preview";
 
 type Key = "project" | `page:${string}`;
 type SaveState = "saved" | "saving" | "unsaved" | "conflict" | "error";
@@ -23,6 +24,7 @@ export default function App() {
   const [conflict, setConflict] = useState<{ key: Key; file: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [focusSection, setFocusSection] = useState<string | null>(null);
+  const [side, setSide] = useState<"sketch" | "preview">("sketch");
 
   // Refs so the save timer always sees the latest values without restarting on every keystroke.
   const dataRef = useRef(data);
@@ -177,7 +179,7 @@ export default function App() {
   const page = selected && selected !== "styles" ? data.pages[selected] : null;
 
   return (
-    <div className="shell">
+    <div className={`shell ${page && side === "preview" ? "shell--preview" : ""}`}>
       <Sidebar
         project={data.project}
         pages={data.pages}
@@ -246,7 +248,19 @@ export default function App() {
         )}
       </main>
 
-      {page && <Wireframe page={page} project={data.project} onPick={setFocusSection} />}
+      {page && (
+        <aside className="wire">
+          <div className="seg seg--tabs" role="tablist">
+            <button role="tab" aria-selected={side === "sketch"} onClick={() => setSide("sketch")}>Sketch</button>
+            <button role="tab" aria-selected={side === "preview"} onClick={() => setSide("preview")}>Preview</button>
+          </div>
+          {side === "sketch" ? (
+            <Wireframe page={page} project={data.project} onPick={setFocusSection} />
+          ) : (
+            <Preview root={root} project={data.project} page={page} />
+          )}
+        </aside>
+      )}
     </div>
   );
 }

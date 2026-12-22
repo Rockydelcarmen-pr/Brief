@@ -126,7 +126,7 @@ export async function loadBrief(root: Root): Promise<Loaded> {
 }
 
 export async function createBrief(root: Root, name: string): Promise<void> {
-  const project: Project = { version: 1, name, site: "", textSyncedFrom: "", styles: [], pageOrder: [] };
+  const project: Project = { version: 1, name, site: "", textSyncedFrom: "", previewEn: "", previewEs: "", styles: [], pageOrder: [] };
   await call("brief_write", { path: await briefPath(root, "project.json"), contents: toJson(project), expectedMtime: null, mustBeNew: true });
 }
 

@@ -21,8 +21,12 @@ npm run sync -- ../Blog --check    # list cards whose text no longer matches the
 4. It saves by itself into `<project>/brief/`. Then tell Claude: **"build the brief changes"**.
    Claude builds them, marks them *Built* and commits code and brief together.
 
-Built sections show the text that's on the site now (copied from the code by `npm run sync`). Edit it there
-and the card turns *Needs changes*; keep the `key:` at the start of each line, it says where the words go.
+Built sections show the text that's on the site now, one row per piece with English beside Spanish (copied
+from the code by `npm run sync`). Edit any row and the card turns *Needs changes*.
+
+**Preview:** the *Preview* tab on the right shows the real site at the page you're editing (English or Spanish).
+*Start the site* runs the site's `npm run dev`; Brief stops it when you close Brief. Text you've edited shows
+there right away, before Claude builds it.
 
 Statuses: **To build** (new) · **Built** · **Needs changes** (you edited something built) · **Remove from site**.
 

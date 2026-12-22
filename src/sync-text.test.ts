@@ -30,7 +30,7 @@ beforeAll(() => {
     `export const home = { en: { title: "Hello", body: "Line one", extra: "x" }, es: { title: "Hola", body: "Línea uno", extra: "x" } };\n`,
   );
   writeFileSync(join(site, "src", "Card.jsx"), `const L = () => <p>{t("Read more", "Leer más")}</p>;\n`);
-  const project: Project = { version: 1, name: "Test", site: "", textSyncedFrom: "", styles: [], pageOrder: ["home"] };
+  const project: Project = { version: 1, name: "Test", site: "", textSyncedFrom: "", previewEn: "", previewEs: "", styles: [], pageOrder: ["home"] };
   writeFileSync(join(site, "brief", "project.json"), toJson(project));
   const page = newPage("Home", [], null);
   const a = { ...newSection(null), id: "a", status: "built" as const, textLivesIn: "src/text.ts › home › title, body" };
@@ -40,11 +40,19 @@ beforeAll(() => {
 afterAll(() => rmSync(site, { recursive: true, force: true }));
 
 describe("sync-text", () => {
-  it("copies the code's text into built cards, labeled by key", () => {
+  it("copies the code's text into built cards as rows, English beside Spanish", () => {
+    const p = readPage();
+    p.sections[0].content = { en: "old text block", es: "" }; // the pre-0004 format gets cleared
+    writePage(p);
     expect(run().code).toBe(0);
     const [a, b] = readPage().sections;
-    expect(a.content).toEqual({ en: "title: Hello\nbody: Line one", es: "title: Hola\nbody: Línea uno" });
-    expect(b.content).toEqual({ en: "- Read more", es: "- Leer más" });
+    const from = "src/text.ts › home";
+    expect(a.siteText).toEqual([
+      { from, key: "title", esKey: "", shared: false, en: "Hello", es: "Hola" },
+      { from, key: "body", esKey: "", shared: false, en: "Line one", es: "Línea uno" },
+    ]);
+    expect(a.content).toEqual({ en: "", es: "" });
+    expect(b.siteText).toEqual([{ from: "src/Card.jsx › t()", key: "0", esKey: "", shared: false, en: "Read more", es: "Leer más" }]);
     expect(JSON.parse(readFileSync(join(site, "brief", "project.json"), "utf8")).textSyncedFrom).not.toBe("");
   });
 
@@ -54,7 +62,7 @@ describe("sync-text", () => {
 
   it("--check catches a built card that drifted from the code, and fails", () => {
     const p = readPage();
-    p.sections[0].content.en = "title: Stale";
+    p.sections[0].siteText[0].en = "Stale";
     writePage(p);
     const r = run("--check");
     expect(r.code).toBe(1);
@@ -64,9 +72,9 @@ describe("sync-text", () => {
   it("never overwrites a card with edits waiting to be built", () => {
     const p = readPage();
     p.sections[0].status = "needs-changes";
-    p.sections[0].content.en = "title: My new title";
+    p.sections[0].siteText[0].en = "My new title";
     writePage(p);
     run();
-    expect(readPage().sections[0].content.en).toBe("title: My new title");
+    expect(readPage().sections[0].siteText[0].en).toBe("My new title");
   });
 });

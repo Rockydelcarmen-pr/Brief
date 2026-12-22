@@ -12,7 +12,7 @@ export default function StylesEditor({ project, onChange }: { project: Project; 
     <div className="editor">
       <header className="editor__head">
         <div className="editor__titles">
-          <h1>Section styles</h1>
+          <h1>Settings &amp; section styles</h1>
           <p className="muted">
             The looks this site already has. When you add a section "in the style of" one, Claude reuses that piece of code, so new
             sections match the rest of the site.
@@ -27,6 +27,23 @@ export default function StylesEditor({ project, onChange }: { project: Project; 
           value={project.site}
           onChange={(v) => onChange((p) => ({ ...p, site: v }))}
         />
+        <div className="grid2">
+          <Field
+            label="Preview address (English)"
+            hint="{route} is the page's address"
+            multiline={false}
+            placeholder="http://localhost:4321{route}"
+            value={project.previewEn}
+            onChange={(v) => onChange((p) => ({ ...p, previewEn: v }))}
+          />
+          <Field
+            label="Preview address (Spanish)"
+            multiline={false}
+            placeholder="http://localhost:4321/es{route}"
+            value={project.previewEs}
+            onChange={(v) => onChange((p) => ({ ...p, previewEs: v }))}
+          />
+        </div>
       </section>
 
       {project.styles.map((s, i) => (

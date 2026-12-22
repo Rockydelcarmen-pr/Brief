@@ -2,6 +2,7 @@
 
 import { AREAS, editSection, STATUSES, type Section, type Project } from "../brief";
 import { AREA_LABEL, Field, STATUS_LABEL, StatusPill } from "./bits";
+import SiteText from "./SiteText";
 
 interface Props {
   section: Section;
@@ -75,15 +76,23 @@ export default function SectionCard({ section: s, index, count, project, open, o
             onChange={(v) => set({ does: v })}
           />
 
-          <div className="grid2">
-            <Field label="Text (English)" hint={s.textLivesIn ? "what's on the site now; edit to change it" : "exact words"} value={s.content.en} onChange={(v) => set({ content: { ...s.content, en: v } })} />
-            <Field label="Texto (español)" lang="es" hint={s.textLivesIn ? "lo que dice el sitio; edítalo para cambiarlo" : "palabras exactas"} value={s.content.es} onChange={(v) => set({ content: { ...s.content, es: v } })} />
-          </div>
+          {s.siteText.length > 0 && (
+            <div className="field">
+              <span>Text on the site <em> · edit any line to change it</em></span>
+              <SiteText pieces={s.siteText} onChange={(next) => set({ siteText: next })} />
+            </div>
+          )}
+          {(s.siteText.length === 0 || s.content.en || s.content.es) && (
+            <div className="grid2">
+              <Field label={s.siteText.length ? "New text (English)" : "Text (English)"} hint="exact words" value={s.content.en} onChange={(v) => set({ content: { ...s.content, en: v } })} />
+              <Field label={s.siteText.length ? "Texto nuevo (español)" : "Texto (español)"} lang="es" hint="palabras exactas" value={s.content.es} onChange={(v) => set({ content: { ...s.content, es: v } })} />
+            </div>
+          )}
           {s.textLivesIn && (
-            <p className="style-note">
-              Copied from <code>{s.textLivesIn}</code>. Keep the <code>name:</code> at the start of each line so Claude knows
-              where it goes; change only the words after it. Lines starting with <code>##</code> say which file a block comes from.
-            </p>
+            <details className="codeplace">
+              <summary>Where this lives in the code</summary>
+              <code>{s.textLivesIn.split(" + ").join("\n")}</code>
+            </details>
           )}
 
           <div className="grid2">

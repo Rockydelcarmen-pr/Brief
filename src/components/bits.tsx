@@ -25,6 +25,18 @@ export function StatusPill({ status }: { status: Status }) {
   return <span className={`pill pill--${status}`}>{STATUS_LABEL[status]}</span>;
 }
 
+/** A bare text box that grows with its text (used in the site-text rows). */
+export function Grow({ value, onChange, lang, ...rest }: { value: string; onChange: (v: string) => void; lang?: string; "aria-label"?: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + 2 + "px";
+  }, [value]);
+  return <textarea ref={ref} rows={1} value={value} lang={lang} onChange={(e) => onChange(e.target.value)} {...rest} />;
+}
+
 interface FieldProps {
   label: string;
   hint?: string;

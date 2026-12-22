@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { editPage, editSection, layoutRows, newPage, newSection, parsePage, removeSection, slugify, toJson, type Page, type Section } from "./brief";
+import { editPage, editSection, groupTitle, layoutRows, newPage, newSection, parsePage, pieceLabel, previewUrl, removeSection, slugify, toJson, type Page, type Section } from "./brief";
 
 const sec = (over: Partial<Section> = {}): Section => ({ ...newSection(null), ...over });
 const page = (sections: Section[], over: Partial<Page> = {}): Page => ({ ...newPage("Home", [], null), sections, ...over });
@@ -75,6 +75,40 @@ describe("layout sketch", () => {
   it("puts a left next to a right in one row, others alone", () => {
     const rows = layoutRows([sec({ area: "full" }), sec({ area: "right" }), sec({ area: "left" }), sec({ area: "left" })]);
     expect(rows.map((r) => r.map((s) => s.area))).toEqual([["full"], ["left", "right"], ["left"]]);
+  });
+});
+
+describe("friendly names for text rows", () => {
+  const p = (from: string, key: string) => ({ from, key, esKey: "", shared: false, en: "", es: "" });
+  it("splits code names into words and counts from 1", () => {
+    expect(pieceLabel(p("a.ts › landing", "heroLine1"))).toBe("Hero line 1");
+    expect(pieceLabel(p("a.ts › landing", "orgs.0.name"))).toBe("Organizations 1 · name");
+    expect(pieceLabel(p("a.ts › pc", "fullNamePh"))).toBe("Full name placeholder");
+  });
+  it("drops the constant's own name and leaves inline labels unnamed", () => {
+    expect(pieceLabel(p("G.jsx › const LAWS | WHAT_ES", "LAWS.2.what"))).toBe("#3 · what");
+    expect(pieceLabel(p("App.jsx › t()", "4"))).toBe("");
+  });
+  it("titles groups in plain words", () => {
+    expect(groupTitle("App.jsx › t()", false)).toBe("Buttons and small labels");
+    expect(groupTitle("landing.ts › extLinks", true)).toBe("Ext links (same in both languages)");
+  });
+});
+
+it("editing a built section's site text marks it needs-changes", () => {
+  const s = sec({ status: "built", siteText: [{ from: "a › b", key: "k", esKey: "", shared: false, en: "Hi", es: "Hola" }] });
+  expect(editSection(s, { siteText: [{ ...s.siteText[0], en: "Hello" }] }).status).toBe("needs-changes");
+});
+
+describe("preview address", () => {
+  it("puts the page's route into the site's address", () => {
+    expect(previewUrl("http://localhost:4321{route}", "/policy/pc1115")).toBe("http://localhost:4321/policy/pc1115");
+    expect(previewUrl("http://localhost:4321/es{route}", "/")).toBe("http://localhost:4321/es/");
+    expect(previewUrl("http://localhost:5173/?lang=es{route}", "#guess")).toBe("http://localhost:5173/?lang=es#guess");
+    expect(previewUrl("http://localhost:5173/?lang=en{route}", "#")).toBe("http://localhost:5173/?lang=en");
+  });
+  it("is empty when the project has no preview address", () => {
+    expect(previewUrl("", "/x")).toBe("");
   });
 });
 

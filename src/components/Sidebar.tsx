@@ -108,7 +108,7 @@ export default function Sidebar(p: Props) {
 
       <div className="tab-label">Project</div>
       <button className={`side__link ${p.selected === "styles" ? "is-on" : ""}`} onClick={() => p.onSelect("styles")}>
-        Section styles ({p.project.styles.length})
+        Settings &amp; styles ({p.project.styles.length})
       </button>
       <button className="side__link" onClick={p.onClose}>Switch project</button>
     </aside>

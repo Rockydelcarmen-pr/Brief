@@ -97,32 +97,31 @@ function getPath(obj, path) {
   return path.split(".").reduce((o, k) => (o == null ? undefined : o[k]), obj);
 }
 
-/** Turn a value into "key: text" lines (strings only; numbers and flags are settings, not words). */
-function flatten(value, prefix, out) {
-  if (typeof value === "string") {
-    out.push(`${prefix}: ${value.replace(/\n/g, "\n    ")}`);
-  } else if (Array.isArray(value)) {
-    value.forEach((v, i) => flatten(v, prefix ? `${prefix}.${i}` : String(i), out));
-  } else if (isObj(value)) {
-    for (const [k, v] of Object.entries(value)) if (!SKIP_KEYS.has(k)) flatten(v, prefix ? `${prefix}.${k}` : k, out);
-  }
+/** [path, text] for every string in a value (numbers and flags are settings, not words). */
+function leaves(value, prefix, out = []) {
+  if (typeof value === "string") out.push([prefix, value]);
+  else if (Array.isArray(value)) value.forEach((v, i) => leaves(v, prefix ? `${prefix}.${i}` : String(i), out));
+  else if (isObj(value))
+    for (const [k, v] of Object.entries(value)) if (!SKIP_KEYS.has(k)) leaves(v, prefix ? `${prefix}.${k}` : k, out);
   return out;
 }
 
-const unquote = (q, body) =>
-  q === "`" ? body : JSON.parse(`"${body.replace(/\\'/g, "'").replace(/(?<!\\)"/g, '\\"')}"`);
+const unquote = (q, body) => {
+  if (q === "`") return body;
+  try {
+    return JSON.parse(`"${body.replace(/\\'/g, "'").replace(/(?<!\\)"/g, '\\"')}"`);
+  } catch {
+    return body;
+  }
+};
 
-/** Inline t("English", "Español") pairs, in order. */
+/** Inline t("English", "Español") pairs, in order. Kept in step with site-kit/brief-preview.mjs (same pattern). */
+const T_CALL = /\bt\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1\s*,\s*(["'`])((?:\\.|(?!\3)[^\\])*)\3\s*\)/g;
 function tPairs(rel) {
   const src = readFileSync(join(root, rel), "utf8");
-  const re = /\bt\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1\s*,\s*(["'`])((?:\\.|(?!\3)[^\\])*)\3\s*\)/g;
-  const en = [], es = [];
-  for (const m of src.matchAll(re)) {
-    en.push(`- ${unquote(m[1], m[2])}`);
-    es.push(`- ${unquote(m[3], m[4])}`);
-  }
-  if (en.length === 0) throw new Error(`${rel} has no t("…", "…") text`);
-  return { en, es };
+  const out = [...src.matchAll(T_CALL)].map((m, i) => ({ key: String(i), en: unquote(m[1], m[2]), es: unquote(m[3], m[4]) }));
+  if (out.length === 0) throw new Error(`${rel} has no t("…", "…") text`);
+  return out;
 }
 
 /** A constant written as a plain literal inside a component: const NAME = [ … ]; */
@@ -152,36 +151,53 @@ function constValue(rel, name) {
 
 const usedKeys = new Map(); // "file › EXPORT" → keys cards point at, to report text no card covers
 
-/** All the text for one card, as { en, es } strings. */
+const piece = (from, key, esKey, shared, en, es) => ({ from, key, esKey, shared, en, es });
+
+/** All the text for one card, as rows: one per piece of text, English beside Spanish. */
 async function sectionText(textLivesIn) {
   const refs = textLivesIn.split(" + ").map((r) => r.split(" › ").map((x) => x.trim()));
-  const parts = [];
+  const rows = [];
   for (const [rel, what, keyList] of refs) {
-    const head = `${rel} › ${what}`;
+    const from = `${rel} › ${what}`;
     if (what === "t()") {
-      parts.push({ head, ...tPairs(rel) });
+      for (const p of tPairs(rel)) rows.push(piece(from, p.key, "", false, p.en, p.es));
     } else if (what.startsWith("const ")) {
+      // A constant in a component, with the Spanish in a second constant (e.g. LAWS | WHAT_ES).
       const [enName, esName] = what.slice(6).split("|").map((x) => x.trim());
-      const es = esName ? flatten(constValue(rel, esName), esName, []) : [];
-      parts.push({ head, en: flatten(constValue(rel, enName), enName, []), es });
+      const enVal = constValue(rel, enName);
+      const esVal = esName ? constValue(rel, esName) : null;
+      const enRows = leaves(enVal, enName);
+      const esFor = new Map(); // English key → [Spanish key, text]
+      if (Array.isArray(enVal) && Array.isArray(esVal)) {
+        esVal.forEach((esItem, i) => {
+          if (typeof esItem !== "string") return;
+          // Pair the Spanish string with the longest English string of the same item (its main text).
+          const mine = enRows.filter(([k]) => k === `${enName}.${i}` || k.startsWith(`${enName}.${i}.`));
+          const main = mine.sort((x, y) => y[1].length - x[1].length)[0];
+          if (main) esFor.set(main[0], [`${esName}.${i}`, esItem]);
+        });
+      }
+      for (const [k, v] of enRows) {
+        const [esKey, es] = esFor.get(k) ?? ["", ""];
+        rows.push(piece(from, k, esKey, false, v, es));
+      }
     } else {
       const keys = keyList ? keyList.split(",").map((k) => k.trim()).filter(Boolean) : null;
       const val = await exportValue(rel, what);
-      const id = `${rel} › ${what}`;
+      const id = from;
       if (!usedKeys.has(id)) usedKeys.set(id, { val, keys: new Set() });
-      const pick = (v) => {
-        if (!keys) return flatten(v, Array.isArray(v) ? what : "", []);
-        for (const k of keys) usedKeys.get(id).keys.add(k.split(".")[0]);
-        return keys.flatMap((k) => flatten(getPath(v, k), k, []));
-      };
-      if (!keys) usedKeys.get(id).keys.add("*");
-      if ("both" in val) parts.push({ head: `${head} (same in both languages)`, en: pick(val.both), es: ["(same as English)"], force: true });
-      else parts.push({ head, en: pick(val.en), es: pick(val.es) });
+      if (keys) for (const k of keys) usedKeys.get(id).keys.add(k.split(".")[0]);
+      else usedKeys.get(id).keys.add("*");
+      const pick = (v) => (keys ? keys.flatMap((k) => leaves(getPath(v, k), k)) : leaves(v, Array.isArray(v) ? what : ""));
+      if ("both" in val) {
+        for (const [k, v] of pick(val.both)) rows.push(piece(from, k, "", true, v, v));
+      } else {
+        const es = new Map(pick(val.es));
+        for (const [k, v] of pick(val.en)) rows.push(piece(from, k, "", false, v, es.get(k) ?? ""));
+      }
     }
   }
-  const withHeads = parts.length > 1 || parts.some((p) => p.force);
-  const join2 = (lang) => parts.map((p) => (withHeads ? [`## ${p.head}`, ...p[lang]] : p[lang]).join("\n")).join("\n\n");
-  return { en: join2("en"), es: join2("es") };
+  return rows;
 }
 
 // ---------- run ----------
@@ -207,7 +223,8 @@ for (const file of readdirSync(pagesDir).filter((f) => f.endsWith(".json")).sort
       errors++;
       continue;
     }
-    const same = text.en === s.content.en && text.es === s.content.es;
+    // Same rows, and no leftover text blocks from the old format (decision 0004).
+    const same = JSON.stringify(text) === JSON.stringify(s.siteText) && !s.content.en && !s.content.es;
     if (same) continue;
     if (s.status !== "built") {
       skipped++; // your edits waiting to be built: never overwrite them
@@ -217,13 +234,30 @@ for (const file of readdirSync(pagesDir).filter((f) => f.endsWith(".json")).sort
       console.log(`  ≠ ${file} · ${s.name}: card text differs from the code`);
       drift++;
     } else {
-      s.content = text;
+      s.siteText = text;
+      s.content = { en: "", es: "" };
       changed++;
     }
   }
   if (!check) {
     const after = toJson(page);
     if (after !== before) writeFileSync(path, after);
+  }
+}
+
+// The site's copy of the preview hook (decision 0006) must match Brief's master copy.
+const kit = join(import.meta.dirname, "..", "site-kit", "brief-preview.mjs");
+const hookCopy = join(briefDir, "vite-preview.mjs");
+if (existsSync(hookCopy)) {
+  const lf = (t) => t.replace(/\r\n/g, "\n");
+  if (lf(readFileSync(kit, "utf8")) !== lf(readFileSync(hookCopy, "utf8"))) {
+    if (check) {
+      console.log("  ≠ brief/vite-preview.mjs differs from Brief/site-kit/brief-preview.mjs (run npm run sync)");
+      drift++;
+    } else {
+      writeFileSync(hookCopy, readFileSync(kit, "utf8"));
+      console.log("Updated brief/vite-preview.mjs from Brief/site-kit.");
+    }
   }
 }
 

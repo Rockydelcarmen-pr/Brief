@@ -23,13 +23,27 @@ export interface SectionStyle {
   source: string; // where it lives in the code, e.g. src/components/Folder.astro
 }
 
+/**
+ * One piece of text that's on the site now, copied from the code by scripts/sync-text.mjs (decision 0004).
+ * Shown as one row: a friendly name (from `key`), the English, the Spanish.
+ */
+export interface TextPiece {
+  from: string; // where in the code: "src/i18n/landing.ts › landing", "src/App.jsx › t()", "src/X.jsx › const A | B"
+  key: string; // which piece: "heroLine1", "orgs.0.name"; the nth t() call for t(); "LAWS.0.what" for constants
+  esKey: string; // only when the Spanish lives under a different name (e.g. "WHAT_ES.0"); else ""
+  shared: boolean; // one value for both languages (links, numbers): `es` repeats `en`
+  en: string;
+  es: string;
+}
+
 export interface Section {
   id: string;
   name: string;
   style: string | null; // a SectionStyle id, or null for "something new"
   does: string; // what it does / how it behaves, in Raquel's words
-  content: Bilingual; // the exact words. For built sections, a copy of the site's text (kept in step by sync-text)
-  textLivesIn: string; // where the words live in the code; "file › EXPORT › key, key" form can be synced
+  content: Bilingual; // new words you write for a section (before it's built)
+  siteText: TextPiece[]; // the words on the site now, piece by piece (built sections; kept in step by sync-text)
+  textLivesIn: string; // where the words live in the code; the "file › EXPORT › key, key" form is synced
   area: Area;
   placement: string; // anything extra about position ("under the map", "sticky on scroll")
   sources: string; // facts and links this section may use, one per line
@@ -54,6 +68,8 @@ export interface Project {
   name: string;
   site: string; // one line on how the site is built, for whoever implements the brief
   textSyncedFrom: string; // which commit of the site the cards' text was last copied from (scripts/sync-text.mjs)
+  previewEn: string; // the site's local address for the preview, with {route} for the page's route (decision 0005)
+  previewEs: string; // the same, in Spanish
   styles: SectionStyle[];
   pageOrder: string[]; // page slugs, in the order shown in the editor
 }
@@ -74,6 +90,10 @@ function bilingual(v: unknown): Bilingual {
   return { en: str(o.en), es: str(o.es) };
 }
 
+function parsePiece(o: Raw): TextPiece {
+  return { from: str(o.from), key: str(o.key), esKey: str(o.esKey), shared: o.shared === true, en: str(o.en), es: str(o.es) };
+}
+
 export function parseSection(raw: unknown, problems: string[], where: string): Section {
   const o = isObj(raw) ? raw : {};
   if (!isObj(raw)) problems.push(`${where}: a section wasn't an object`);
@@ -87,6 +107,7 @@ export function parseSection(raw: unknown, problems: string[], where: string): S
     style: typeof o.style === "string" && o.style ? o.style : null,
     does: str(o.does),
     content: bilingual(o.content),
+    siteText: Array.isArray(o.siteText) ? o.siteText.filter(isObj).map(parsePiece) : [],
     textLivesIn: str(o.textLivesIn),
     area: oneOf(AREAS, o.area, "full"),
     placement: str(o.placement),
@@ -131,6 +152,8 @@ export function parseProject(raw: unknown): Project {
     name: str(raw.name, "Untitled project"),
     site: str(raw.site),
     textSyncedFrom: str(raw.textSyncedFrom),
+    previewEn: str(raw.previewEn),
+    previewEs: str(raw.previewEs),
     styles: styles.filter(isObj).map((s) => ({
       id: str(s.id) || newId(),
       name: str(s.name),
@@ -153,6 +176,13 @@ export function newId(): string {
   return "s-" + Math.random().toString(36).slice(2, 8);
 }
 
+/** The preview address for a page, e.g. "http://localhost:4321/es{route}" + "/policy" → ".../es/policy". */
+export function previewUrl(template: string, route: string): string {
+  if (!template) return "";
+  const r = route || (template.includes("#") || template.includes("?") ? "" : "/");
+  return template.replace("{route}", r === "#" ? "" : r);
+}
+
 export function slugify(text: string): string {
   return (
     text
@@ -171,6 +201,7 @@ export function newSection(style: SectionStyle | null): Section {
     style: style ? style.id : null,
     does: "",
     content: { en: "", es: "" },
+    siteText: [],
     textLivesIn: "",
     area: "full",
     placement: "",
@@ -196,7 +227,7 @@ export function newPage(title: string, taken: string[], modeledOn: Page | null):
     sections: modeledOn
       ? modeledOn.sections
           .filter((s) => s.status !== "remove")
-          .map((s) => ({ ...s, id: newId(), content: { en: "", es: "" }, textLivesIn: "", sources: "", notes: "", status: "requested" as const }))
+          .map((s) => ({ ...s, id: newId(), content: { en: "", es: "" }, siteText: [], textLivesIn: "", sources: "", notes: "", status: "requested" as const }))
       : [],
   };
 }
@@ -204,7 +235,7 @@ export function newPage(title: string, taken: string[], modeledOn: Page | null):
 // ---------- the status rules ----------
 
 /** Fields that change what gets built. Editing one on a built section means the site no longer matches. */
-const BUILD_FIELDS = ["name", "style", "does", "content", "area", "placement", "sources"] as const;
+const BUILD_FIELDS = ["name", "style", "does", "content", "siteText", "area", "placement", "sources"] as const;
 
 export function editSection(s: Section, patch: Partial<Section>): Section {
   const next = { ...s, ...patch };
@@ -259,4 +290,62 @@ export function layoutRows(sections: Section[]): Section[][] {
 export function pendingCount(p: Page): number {
   const own = p.status === "built" ? 0 : 1;
   return own + p.sections.filter((s) => s.status !== "built").length;
+}
+
+// ---------- friendly names for text pieces ----------
+
+// Words that are code shorthand, and what they mean to a reader.
+const WORDS: Record<string, string> = {
+  cta: "button",
+  ph: "placeholder",
+  href: "link",
+  url: "link",
+  kicker: "small heading",
+  dek: "summary",
+  blurb: "summary",
+  desc: "description",
+  intl: "international",
+  pr: "Puerto Rico",
+  orgs: "organizations",
+  btn: "button",
+  img: "image",
+  n: "name",
+};
+
+function words(segment: string): string {
+  return segment
+    .replace(/_/g, " ")
+    .replace(/([a-z])([A-Z0-9])/g, "$1 $2")
+    .replace(/([0-9])([a-zA-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(" ")
+    .map((w) => WORDS[w] ?? w)
+    .join(" ");
+}
+
+/** "orgs.0.name" → "Organizations 1 · name"; "heroLine1" → "Hero line 1". Numbers count from 1. */
+export function pieceLabel(p: TextPiece): string {
+  if (p.from.endsWith("› t()")) return "";
+  const parts = p.key.split(".");
+  // For a constant, the first part is the constant's own name, already shown as the group's title.
+  if (p.from.includes("› const ")) parts.shift();
+  const out: string[] = [];
+  for (const part of parts) {
+    if (/^\d+$/.test(part)) {
+      const n = String(Number(part) + 1);
+      if (out.length) out[out.length - 1] += " " + n;
+      else out.push("#" + n);
+    } else out.push(words(part));
+  }
+  const label = out.join(" · ");
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+/** Title for a group of pieces from one place in the code. */
+export function groupTitle(from: string, shared: boolean): string {
+  const what = from.split(" › ")[1] ?? "";
+  if (what === "t()") return "Buttons and small labels";
+  const name = what.startsWith("const ") ? what.slice(6).split("|")[0].trim() : what;
+  const title = words(name).replace(/^\w/, (c) => c.toUpperCase());
+  return shared ? `${title} (same in both languages)` : title;
 }

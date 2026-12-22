@@ -7,8 +7,7 @@ import { STATUS_LABEL } from "./bits";
 export default function Wireframe({ page, project, onPick }: { page: Page; project: Project; onPick: (id: string) => void }) {
   const rows = layoutRows(page.sections);
   return (
-    <aside className="wire">
-      <div className="tab-label">Layout sketch</div>
+    <div>
       <div className="wire__page">
         {rows.length === 0 && <p className="muted">Sections appear here as you add them.</p>}
         {rows.map((row) => (
@@ -36,6 +35,6 @@ export default function Wireframe({ page, project, onPick }: { page: Page; proje
         <li><span className="dot dot--needs-changes" /> Needs changes</li>
         <li><span className="dot dot--remove" /> Remove</li>
       </ul>
-    </aside>
+    </div>
   );
 }

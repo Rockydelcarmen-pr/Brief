@@ -1,9 +1,12 @@
 // The desktop shell. It opens the window and offers the interface four file commands, each checked
-// against the two rules in brief_files.rs. There's no other app logic here.
+// against the two rules in brief_files.rs, plus three commands to run a site's dev server for the
+// preview (preview.rs). There's no other app logic here.
 
 mod brief_files;
+mod preview;
 
 use brief_files::{Expect, FileError, ReadResult};
+use preview::Previews;
 use std::path::Path;
 use tauri::Manager;
 use tauri_plugin_fs::FsExt;
@@ -61,6 +64,38 @@ fn brief_remove(app: tauri::AppHandle, path: String) -> Result<(), FileError> {
     brief_files::remove(p)
 }
 
+// ─── Preview (decision 0005) ───────────────────────────────────────────────
+
+/// Start `npm run dev` in a project folder you've opened in Brief. Does nothing if Brief already started one.
+#[tauri::command]
+fn preview_start(app: tauri::AppHandle, state: tauri::State<Previews>, root: String) -> Result<(), FileError> {
+    let p = Path::new(&root);
+    if !app.fs_scope().is_allowed(p) || !preview::looks_like_project(p) {
+        return Err(FileError::NotAllowed(format!("{} isn't a project you've opened in Brief", p.display())));
+    }
+    let mut running = state.0.lock().unwrap();
+    if running.contains_key(&root) {
+        return Ok(());
+    }
+    let pid = preview::start(p).map_err(|e| FileError::Io(format!("Couldn't run npm run dev: {e}")))?;
+    running.insert(root, pid);
+    Ok(())
+}
+
+/// Stop the dev server Brief started for this project (one you started yourself is left alone).
+#[tauri::command]
+fn preview_stop(state: tauri::State<Previews>, root: String) {
+    if let Some(pid) = state.0.lock().unwrap().remove(&root) {
+        preview::stop(pid);
+    }
+}
+
+/// Is the site answering at this local address? Also says whether Brief is the one running it.
+#[tauri::command]
+fn preview_status(state: tauri::State<Previews>, root: String, url: String) -> (bool, bool) {
+    (preview::is_up(&url), state.0.lock().unwrap().contains_key(&root))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -76,7 +111,24 @@ pub fn run() {
         .plugin(tauri_plugin_persisted_scope::init())
         // Picking a folder with { directory: true, recursive: true } adds it to the file scope.
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![brief_read, brief_write, brief_list, brief_remove])
-        .run(tauri::generate_context!())
-        .expect("error while running Brief");
+        .manage(Previews::default())
+        .invoke_handler(tauri::generate_handler![
+            brief_read,
+            brief_write,
+            brief_list,
+            brief_remove,
+            preview_start,
+            preview_stop,
+            preview_status
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while starting Brief")
+        .run(|app, event| {
+            // Closing Brief stops the dev servers it started, so none are left running in the background.
+            if let tauri::RunEvent::Exit = event {
+                for (_, pid) in app.state::<Previews>().0.lock().unwrap().drain() {
+                    preview::stop(pid);
+                }
+            }
+        });
 }

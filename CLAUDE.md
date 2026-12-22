@@ -15,6 +15,10 @@ decisions in code.
 - `src/App.tsx`: loaded state and autosave. Components never write files themselves.
 - `scripts/sync-text.mjs`: copies a site's text into built cards; `--check` finds drift (decision 0002).
   Covered by `src/sync-text.test.ts`.
+- `src-tauri/src/preview.rs` + `src/components/Preview.tsx`: the preview pane (decision 0005). Only `npm run dev`
+  can be run, only in an opened project.
+- `site-kit/brief-preview.mjs`: the dev-only plugin that shows unbuilt text edits on a site's dev server
+  (decision 0006). Sites keep a copy at `brief/vite-preview.mjs`; edit the master here, then `npm run sync`.
 - How to *build* a brief in a site: see that site's `brief/README.md`.
 
 Commands: `npm run tauri dev` · `npm run tauri build` · `npm test` · `cd src-tauri && cargo test` · `npx tsc --noEmit`
