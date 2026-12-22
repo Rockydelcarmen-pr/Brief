@@ -26,7 +26,7 @@ export function StatusPill({ status }: { status: Status }) {
 }
 
 /** A bare text box that grows with its text (used in the site-text rows). */
-export function Grow({ value, onChange, lang, ...rest }: { value: string; onChange: (v: string) => void; lang?: string; "aria-label"?: string }) {
+export function Grow({ value, onChange, lang, ...rest }: { value: string; onChange: (v: string) => void; lang?: string; readOnly?: boolean; "aria-label"?: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;

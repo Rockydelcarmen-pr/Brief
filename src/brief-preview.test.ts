@@ -14,7 +14,7 @@ type Plugin = { configResolved(c: { root: string }): void; transform(code: strin
 let site = "";
 let n = 0;
 const piece = (from: string, key: string, en: string, es: string, extra: Partial<TextPiece> = {}): TextPiece => ({
-  from, key, esKey: "", shared: false, en, es, ...extra,
+  from, key, esKey: "", shared: false, en, es, translate: "", ...extra,
 });
 
 const FILES: Record<string, string> = {
@@ -23,6 +23,8 @@ const FILES: Record<string, string> = {
   "src/data.es.js": `export const ITEMS = [{ title: "Primero" }];\n`,
   "src/nav.js": `export const DOORS = [{ label: "Guess" }];\nconst DOORS_ES = [{ label: "Adivina" }];\nexport const doorsEs = () => DOORS_ES;\n`,
   "src/links.js": `export const links = { home: "https://a.example" };\n`,
+  "src/translate.js": `export const words = { en: { title: "Title" }, es: { title: "Título" } };\n`,
+  "src/TCard.jsx": `const t = (en, es) => ({ en, es });\nexport const a = t("Words", "Palabras");\n`,
   "src/Card.jsx": `const t = (en, es) => ({ en, es });\nexport const a = t("Keep me", "Quédate");\nexport const b = t("Read more", "Leer más");\nconst LAWS = [{ n: "Law 1", what: "Did a thing" }];\nconst WHAT_ES = ["Hizo algo"];\nexport const laws = () => [LAWS, WHAT_ES];\n`,
 };
 
@@ -51,6 +53,15 @@ beforeAll(() => {
         piece("src/links.js › links", "home", "https://b.example", "https://b.example", { shared: true }),
         piece("src/Card.jsx › t()", "1", "Keep reading", "Sigue leyendo"),
         piece("src/Card.jsx › const LAWS | WHAT_ES", "LAWS.0.what", "Did a better thing", "Hizo algo mejor", { esKey: "WHAT_ES.0" }),
+      ],
+    },
+    {
+      // Waiting for Claude to translate into Spanish: the English edit shows, the Spanish stays as the code has it.
+      id: "translating",
+      status: "needs-changes",
+      siteText: [
+        piece("src/translate.js › words", "title", "New English", "stale Spanish", { translate: "es" }),
+        piece("src/TCard.jsx › t()", "0", "Fresh words", "old guess", { translate: "es" }),
       ],
     },
     // Built cards are what's on the site already: never applied.
@@ -95,6 +106,14 @@ describe("brief-preview", () => {
     expect(laws[0].what).toBe("Did a better thing");
     expect(laws[0].n).toBe("Law 1");
     expect(es[0]).toBe("Hizo algo mejor");
+  });
+
+  it("keeps the site's words for a language waiting to be translated", async () => {
+    const p = plugin();
+    const m = await loadTransformed(p, "src/translate.js");
+    expect(m.words).toEqual({ en: { title: "New English" }, es: { title: "Título" } });
+    const c = await loadTransformed(p, "src/TCard.jsx");
+    expect(c.a).toEqual({ en: "Fresh words", es: "Palabras" });
   });
 
   it("leaves files with no edits alone", () => {

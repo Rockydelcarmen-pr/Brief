@@ -151,7 +151,7 @@ function constValue(rel, name) {
 
 const usedKeys = new Map(); // "file › EXPORT" → keys cards point at, to report text no card covers
 
-const piece = (from, key, esKey, shared, en, es) => ({ from, key, esKey, shared, en, es });
+const piece = (from, key, esKey, shared, en, es) => ({ from, key, esKey, shared, en, es, translate: "" });
 
 /** All the text for one card, as rows: one per piece of text, English beside Spanish. */
 async function sectionText(textLivesIn) {

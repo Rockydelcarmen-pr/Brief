@@ -12,3 +12,4 @@ Same format and statuses as Folio's (`Folio/docs/decisions/README.md`): **Propos
 | [0004](0004-text-as-rows.md) | Site text as rows, English beside Spanish | Accepted |
 | [0005](0005-preview-pane.md) | A preview pane showing the real site | Accepted |
 | [0006](0006-live-text-in-preview.md) | Edited text shows in the preview before it's built | Accepted |
+| [0007](0007-translation-requests.md) | Translation: ask in Brief, Claude translates into the brief, you review | Accepted |

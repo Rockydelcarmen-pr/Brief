@@ -28,6 +28,9 @@ from the code by `npm run sync`). Edit any row and the card turns *Needs changes
 *Start the site* runs the site's `npm run dev`; Brief stops it when you close Brief. Text you've edited shows
 there right away, before Claude builds it.
 
+**Translate:** hover a text box and click *⇄ Translate from ES/EN* (or *translate all* in the card's header) to
+ask Claude for that language. Claude writes the translation into the brief for you to review before it's built.
+
 Statuses: **To build** (new) · **Built** · **Needs changes** (you edited something built) · **Remove from site**.
 
 How and why it works this way: [docs/decisions/0001-brief-editor.md](docs/decisions/0001-brief-editor.md).

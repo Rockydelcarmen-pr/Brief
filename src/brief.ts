@@ -34,7 +34,12 @@ export interface TextPiece {
   shared: boolean; // one value for both languages (links, numbers): `es` repeats `en`
   en: string;
   es: string;
+  translate: TranslateTo; // asks Claude to translate into this language from the other one (decision 0007)
 }
+
+/** "" = nothing to translate; "es" = translate the English into Spanish; "en" = the other way. */
+export type TranslateTo = "" | Lang;
+const TRANSLATE_TO = ["", "en", "es"] as const;
 
 export interface Section {
   id: string;
@@ -42,6 +47,7 @@ export interface Section {
   style: string | null; // a SectionStyle id, or null for "something new"
   does: string; // what it does / how it behaves, in Raquel's words
   content: Bilingual; // new words you write for a section (before it's built)
+  translateContent: TranslateTo; // asks Claude to translate `content` into this language (decision 0007)
   siteText: TextPiece[]; // the words on the site now, piece by piece (built sections; kept in step by sync-text)
   textLivesIn: string; // where the words live in the code; the "file › EXPORT › key, key" form is synced
   area: Area;
@@ -91,7 +97,15 @@ function bilingual(v: unknown): Bilingual {
 }
 
 function parsePiece(o: Raw): TextPiece {
-  return { from: str(o.from), key: str(o.key), esKey: str(o.esKey), shared: o.shared === true, en: str(o.en), es: str(o.es) };
+  return {
+    from: str(o.from),
+    key: str(o.key),
+    esKey: str(o.esKey),
+    shared: o.shared === true,
+    en: str(o.en),
+    es: str(o.es),
+    translate: o.shared === true ? "" : oneOf(TRANSLATE_TO, o.translate, ""),
+  };
 }
 
 export function parseSection(raw: unknown, problems: string[], where: string): Section {
@@ -107,6 +121,7 @@ export function parseSection(raw: unknown, problems: string[], where: string): S
     style: typeof o.style === "string" && o.style ? o.style : null,
     does: str(o.does),
     content: bilingual(o.content),
+    translateContent: oneOf(TRANSLATE_TO, o.translateContent, ""),
     siteText: Array.isArray(o.siteText) ? o.siteText.filter(isObj).map(parsePiece) : [],
     textLivesIn: str(o.textLivesIn),
     area: oneOf(AREAS, o.area, "full"),
@@ -201,6 +216,7 @@ export function newSection(style: SectionStyle | null): Section {
     style: style ? style.id : null,
     does: "",
     content: { en: "", es: "" },
+    translateContent: "",
     siteText: [],
     textLivesIn: "",
     area: "full",
@@ -227,7 +243,7 @@ export function newPage(title: string, taken: string[], modeledOn: Page | null):
     sections: modeledOn
       ? modeledOn.sections
           .filter((s) => s.status !== "remove")
-          .map((s) => ({ ...s, id: newId(), content: { en: "", es: "" }, siteText: [], textLivesIn: "", sources: "", notes: "", status: "requested" as const }))
+          .map((s) => ({ ...s, id: newId(), content: { en: "", es: "" }, translateContent: "" as const, siteText: [], textLivesIn: "", sources: "", notes: "", status: "requested" as const }))
       : [],
   };
 }
@@ -235,7 +251,7 @@ export function newPage(title: string, taken: string[], modeledOn: Page | null):
 // ---------- the status rules ----------
 
 /** Fields that change what gets built. Editing one on a built section means the site no longer matches. */
-const BUILD_FIELDS = ["name", "style", "does", "content", "siteText", "area", "placement", "sources"] as const;
+const BUILD_FIELDS = ["name", "style", "does", "content", "translateContent", "siteText", "area", "placement", "sources"] as const;
 
 export function editSection(s: Section, patch: Partial<Section>): Section {
   const next = { ...s, ...patch };
@@ -348,4 +364,12 @@ export function groupTitle(from: string, shared: boolean): string {
   const name = what.startsWith("const ") ? what.slice(6).split("|")[0].trim() : what;
   const title = words(name).replace(/^\w/, (c) => c.toUpperCase());
   return shared ? `${title} (same in both languages)` : title;
+}
+
+/** How many translations a page is waiting on (rows and new text), for the sidebar and page header. */
+export function translationsWaiting(p: Page): number {
+  return p.sections.reduce(
+    (n, s) => n + (s.translateContent ? 1 : 0) + s.siteText.filter((t) => t.translate).length,
+    0,
+  );
 }

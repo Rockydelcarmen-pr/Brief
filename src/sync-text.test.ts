@@ -48,11 +48,11 @@ describe("sync-text", () => {
     const [a, b] = readPage().sections;
     const from = "src/text.ts › home";
     expect(a.siteText).toEqual([
-      { from, key: "title", esKey: "", shared: false, en: "Hello", es: "Hola" },
-      { from, key: "body", esKey: "", shared: false, en: "Line one", es: "Línea uno" },
+      { from, key: "title", esKey: "", shared: false, en: "Hello", es: "Hola", translate: "" },
+      { from, key: "body", esKey: "", shared: false, en: "Line one", es: "Línea uno", translate: "" },
     ]);
     expect(a.content).toEqual({ en: "", es: "" });
-    expect(b.siteText).toEqual([{ from: "src/Card.jsx › t()", key: "0", esKey: "", shared: false, en: "Read more", es: "Leer más" }]);
+    expect(b.siteText).toEqual([{ from: "src/Card.jsx › t()", key: "0", esKey: "", shared: false, en: "Read more", es: "Leer más", translate: "" }]);
     expect(JSON.parse(readFileSync(join(site, "brief", "project.json"), "utf8")).textSyncedFrom).not.toBe("");
   });
 

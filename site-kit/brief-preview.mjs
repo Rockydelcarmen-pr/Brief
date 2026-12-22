@@ -10,6 +10,7 @@
 //   - replaces the nth t("English", "Español") call with your words, for inline text in components;
 //   - adds a few lines at the end of the file that set your words on the exported object or constant.
 // When you save in Brief, the plugin tells the dev server those files changed, so the page reloads.
+// A box waiting for Claude to translate it (decision 0007) keeps the site's current words until then.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,7 +36,9 @@ export default function briefPreview() {
     return { target: parts[0], path: parts.slice(1).join(".") };
   };
 
-  function add(piece) {
+  function add(raw) {
+    // A language waiting for translation: leave it as the code has it (null = keep).
+    const piece = { ...raw, en: raw.translate === "en" ? null : raw.en, es: raw.translate === "es" ? null : raw.es };
     const [rel, what] = String(piece.from).split(" › ").map((x) => x.trim());
     if (!rel || !what) return;
     if (what === "t()") {
@@ -119,13 +122,17 @@ export default function briefPreview() {
       let out = code;
       if (e.tcalls.size) {
         let n = 0;
-        out = out.replace(T_CALL, (match) => {
+        out = out.replace(T_CALL, (match, q1, en, q2, es) => {
           const mine = e.tcalls.get(n++);
-          return mine ? `t(${JSON.stringify(mine.en)}, ${JSON.stringify(mine.es)})` : match;
+          if (!mine) return match;
+          const enCode = mine.en === null ? q1 + en + q1 : JSON.stringify(mine.en); // null: keep the code's words
+          const esCode = mine.es === null ? q2 + es + q2 : JSON.stringify(mine.es);
+          return `t(${enCode}, ${esCode})`;
         });
       }
-      if (e.sets.length) {
-        const lines = e.sets.map(
+      const sets = e.sets.filter((s) => s.value !== null);
+      if (sets.length) {
+        const lines = sets.map(
           (s) => `  try { __briefSet(${s.target}, ${JSON.stringify(s.pick)}, ${JSON.stringify(s.path)}, ${JSON.stringify(s.value)}); } catch {}`,
         );
         out +=

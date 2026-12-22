@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { editPage, editSection, groupTitle, layoutRows, newPage, newSection, parsePage, pieceLabel, previewUrl, removeSection, slugify, toJson, type Page, type Section } from "./brief";
+import { editPage, editSection, groupTitle, layoutRows, newPage, newSection, parsePage, pieceLabel, previewUrl, translationsWaiting, removeSection, slugify, toJson, type Page, type Section } from "./brief";
 
 const sec = (over: Partial<Section> = {}): Section => ({ ...newSection(null), ...over });
 const page = (sections: Section[], over: Partial<Page> = {}): Page => ({ ...newPage("Home", [], null), sections, ...over });
@@ -79,7 +79,7 @@ describe("layout sketch", () => {
 });
 
 describe("friendly names for text rows", () => {
-  const p = (from: string, key: string) => ({ from, key, esKey: "", shared: false, en: "", es: "" });
+  const p = (from: string, key: string) => ({ from, key, esKey: "", shared: false, en: "", es: "", translate: "" as const });
   it("splits code names into words and counts from 1", () => {
     expect(pieceLabel(p("a.ts › landing", "heroLine1"))).toBe("Hero line 1");
     expect(pieceLabel(p("a.ts › landing", "orgs.0.name"))).toBe("Organizations 1 · name");
@@ -96,7 +96,7 @@ describe("friendly names for text rows", () => {
 });
 
 it("editing a built section's site text marks it needs-changes", () => {
-  const s = sec({ status: "built", siteText: [{ from: "a › b", key: "k", esKey: "", shared: false, en: "Hi", es: "Hola" }] });
+  const s = sec({ status: "built", siteText: [{ from: "a › b", key: "k", esKey: "", shared: false, en: "Hi", es: "Hola", translate: "" as const }] });
   expect(editSection(s, { siteText: [{ ...s.siteText[0], en: "Hello" }] }).status).toBe("needs-changes");
 });
 
@@ -109,6 +109,27 @@ describe("preview address", () => {
   });
   it("is empty when the project has no preview address", () => {
     expect(previewUrl("", "/x")).toBe("");
+  });
+});
+
+describe("translation requests", () => {
+  const row = { from: "a › b", key: "k", esKey: "", shared: false, en: "Hi", es: "Hola", translate: "" as const };
+  it("asking for a translation on a built section marks it needs-changes", () => {
+    const s = sec({ status: "built", siteText: [row] });
+    expect(editSection(s, { siteText: [{ ...row, translate: "es" }] }).status).toBe("needs-changes");
+    expect(editSection(sec({ status: "built" }), { translateContent: "en" }).status).toBe("needs-changes");
+  });
+  it("reads requests from files, ignoring nonsense and shared values", () => {
+    const { page: p } = parsePage(
+      { sections: [{ translateContent: "fr", siteText: [{ ...row, translate: "es" }, { ...row, translate: "x" }, { ...row, shared: true, translate: "es" }] }] },
+      "x.json",
+    );
+    expect(p.sections[0].translateContent).toBe("");
+    expect(p.sections[0].siteText.map((r) => r.translate)).toEqual(["es", "", ""]);
+  });
+  it("counts what a page is waiting on", () => {
+    const p = page([sec({ translateContent: "es", siteText: [{ ...row, translate: "en" }, row] })]);
+    expect(translationsWaiting(p)).toBe(2);
   });
 });
 

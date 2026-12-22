@@ -1,7 +1,7 @@
 // The middle column: one page's details, then its sections as cards.
 
 import { useEffect, useState } from "react";
-import { editPage, moveItem, newSection, removeSection, STATUSES, type Page, type Project } from "../brief";
+import { editPage, moveItem, newSection, removeSection, STATUSES, translationsWaiting, type Page, type Project } from "../brief";
 import { Field, STATUS_LABEL, StatusPill } from "./bits";
 import SectionCard from "./SectionCard";
 
@@ -46,6 +46,7 @@ export default function PageEditor({ page, project, pages, focusSection, onFocus
           <h1>{page.title.en || page.title.es || page.slug}</h1>
           <div className="meta">
             <StatusPill status={page.status} />
+            {translationsWaiting(page) > 0 && <span className="pill pill--translate">{translationsWaiting(page)} to translate</span>}
             {page.route && <code>{page.route}</code>}
             {model && <span>In the style of <em>{model.title.en}</em></span>}
             <span className="muted">brief/pages/{page.slug}.json</span>

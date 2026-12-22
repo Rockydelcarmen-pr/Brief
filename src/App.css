@@ -221,3 +221,19 @@ button.ghost:hover:not(:disabled) { background: var(--cream); color: var(--maroo
   .shell--preview { grid-template-columns: 200px minmax(320px, 1fr) minmax(360px, 1fr); }
   .shell--preview .wire { display: flex; }
 }
+
+/* ---------- translation requests (decision 0007) ---------- */
+.cell { position: relative; min-width: 0; }
+.cell__translate {
+  border: none; background: none; padding: 0 7px; font-size: 11.5px; color: var(--muted); border-radius: 6px;
+  opacity: 0; transition: opacity 0.15s;
+}
+.sitetext__row:hover .cell__translate, .cell__translate:focus-visible, .translate-row .cell__translate { opacity: 1; }
+.cell__translate:hover:not(:disabled) { color: var(--maroon); background: var(--cream); }
+.cell.is-waiting textarea { color: var(--muted); background: repeating-linear-gradient(-45deg, #fbf3df, #fbf3df 6px, #fffaf0 6px, #fffaf0 12px); border-color: #e6d29a; }
+.cell__note { display: block; font-size: 11.5px; color: var(--gold); padding: 2px 7px 4px; }
+.linkish { border: none; background: none; padding: 0; color: var(--maroon); text-decoration: underline; font-size: inherit; border-radius: 0; }
+.linkish:hover:not(:disabled) { color: var(--fg); }
+.sitetext__head .bulk { margin-left: 6px; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 11px; }
+.translate-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--gold); margin: -6px 0 12px; }
+.pill--translate { background: var(--sand); color: var(--gold); }

@@ -83,10 +83,29 @@ export default function SectionCard({ section: s, index, count, project, open, o
             </div>
           )}
           {(s.siteText.length === 0 || s.content.en || s.content.es) && (
-            <div className="grid2">
-              <Field label={s.siteText.length ? "New text (English)" : "Text (English)"} hint="exact words" value={s.content.en} onChange={(v) => set({ content: { ...s.content, en: v } })} />
-              <Field label={s.siteText.length ? "Texto nuevo (español)" : "Texto (español)"} lang="es" hint="palabras exactas" value={s.content.es} onChange={(v) => set({ content: { ...s.content, es: v } })} />
-            </div>
+            <>
+              <div className="grid2">
+                <Field label={s.siteText.length ? "New text (English)" : "Text (English)"} hint={s.translateContent === "en" ? "Claude will translate the Spanish" : "exact words"} value={s.content.en} onChange={(v) => set({ content: { ...s.content, en: v } })} />
+                <Field label={s.siteText.length ? "Texto nuevo (español)" : "Texto (español)"} lang="es" hint={s.translateContent === "es" ? "Claude traducirá el inglés" : "palabras exactas"} value={s.content.es} onChange={(v) => set({ content: { ...s.content, es: v } })} />
+              </div>
+              <div className="translate-row">
+                {s.translateContent ? (
+                  <span>
+                    Claude will translate this text into {s.translateContent === "es" ? "Spanish" : "English"}.{" "}
+                    <button className="linkish" onClick={() => set({ translateContent: "" })}>Cancel</button>
+                  </span>
+                ) : (
+                  <>
+                    <button className="cell__translate" disabled={!s.content.en.trim()} onClick={() => set({ translateContent: "es" })}>
+                      ⇄ Translate English → Spanish
+                    </button>
+                    <button className="cell__translate" disabled={!s.content.es.trim()} onClick={() => set({ translateContent: "en" })}>
+                      ⇄ Translate Spanish → English
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
           )}
           {s.textLivesIn && (
             <details className="codeplace">
