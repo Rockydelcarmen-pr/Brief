@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { moveItem, newPage, pendingCount, type Page, type Project } from "../brief";
 import { StatusDot } from "./bits";
+import ThemePicker from "./ThemePicker";
 
 interface Props {
   project: Project;
@@ -111,6 +112,7 @@ export default function Sidebar(p: Props) {
         Settings &amp; styles ({p.project.styles.length})
       </button>
       <button className="side__link" onClick={p.onClose}>Switch project</button>
+      <ThemePicker />
     </aside>
   );
 }

@@ -2,6 +2,7 @@
 // If the folder has no brief yet, offer to start one.
 
 import { useState } from "react";
+import ThemePicker from "./ThemePicker";
 import { createBrief, FileError, forgetFolder, hasBrief, isDesktop, pickFolder, recentFolders, rememberFolder, type Root } from "../files";
 
 export default function Home({ onOpen, error }: { onOpen: (r: Root) => void; error: string | null }) {
@@ -112,6 +113,7 @@ export default function Home({ onOpen, error }: { onOpen: (r: Root) => void; err
 
       {(msg || error) && <p className="home__error">{msg || error}</p>}
       <p className="home__hint">Pick the project's top folder, e.g. <code>Github\Blog</code>, not its <code>brief</code> folder.</p>
+      <ThemePicker />
     </div>
   );
 }
